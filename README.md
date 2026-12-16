@@ -27,7 +27,8 @@ Optional: in Chrome, open the **⋮** menu → **Cast, save and share** → **In
 
 ## Is it private?
 
-Yes. This website is only the app — your entries are never sent to GitHub or anywhere else. They're saved in the folder you choose on your computer.
+Yes. This website is only the app — your entries are never sent to GitHub. By default they're saved only in the folder you choose on your computer.
+If you turn on online sync (see [CLOUD-SETUP.md](CLOUD-SETUP.md)), each person signs in and their pages are also kept in their own private account, protected by database rules so nobody else can read them.
 Keep a copy of that folder somewhere safe (for example a pen drive) now and then.
 
 ## Update the journal

@@ -285,7 +285,7 @@ body.reading .pager{max-width:var(--bw);margin:12px auto 0}
    <h2>Bring in your Google Keep notes</h2>
    <ol class="steps">
     <li>Go to <a href="https://takeout.google.com" style="color:var(--coral)">takeout.google.com</a>, click <b>Deselect all</b>, tick only <b>Keep</b>, and create the export.</li>
-    <li>Download the zip from the email and unzip it on your Mac.</li>
+    <li>Download the zip from the email and unzip it on your computer.</li>
     <li>Below, choose the <b>Keep</b> folder inside <b>Takeout</b>. Text, checklists and photos all come in.</li>
    </ol>
    <div class="pick">
@@ -304,9 +304,13 @@ body.reading .pager{max-width:var(--bw);margin:12px auto 0}
    <div class="bookbar"><input id="mq" type="search" placeholder="Filter by word or date…" aria-label="Filter pages"><button class="btn ghost sm" id="mall">Select all shown</button><button class="btn ghost sm" id="mnone">Clear</button><button class="btn sm" id="mdel" disabled>Delete selected</button></div>
    <div class="mpages" id="mpages"></div>
   </div>
+  <div class="panel" id="acctPanel" hidden>
+   <h2>Account &amp; sync</h2>
+   <div id="acct"></div>
+  </div>
   <div class="panel">
    <h2>Backup, restore &amp; reminders</h2>
-   <p>Nothing is ever uploaded anywhere. Your pages are saved as files in the folder you choose (one file per day, plus a photos folder). If you clear your browser, just open this file and choose the same folder again — everything comes back. No cloud storage needed. For extra safety you can copy that folder to a pen drive now and then.</p>
+   <p id="privNote">Nothing is ever uploaded anywhere. Your pages are saved as files in the folder you choose (one file per day, plus a photos folder). If you clear your browser, just open this file and choose the same folder again — everything comes back. No cloud storage needed. For extra safety you can copy that folder to a pen drive now and then.</p>
    <div class="pick"><button class="btn" id="pickDir2">Choose / change journal folder</button><button class="btn ghost" id="bk">Save single-file backup</button><label class="btn ghost">Restore from backup<input type="file" id="rs" accept=".json" hidden></label><button class="btn ghost" id="notif">Turn on 9 pm reminder</button></div>
    <p class="note">The 9 pm reminder works while the journal is open in a browser tab. For a reminder on your phone too, add a daily repeating reminder in Calendar or Reminders.</p>
   </div>
@@ -329,6 +333,7 @@ const face=(m,size)=>{const c=MOODS[m-1].c,mouth=[ 'M14 31 Q23 22 32 31','M15 30
  return `<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21" fill="${c}"/><circle cx="23" cy="23" r="21" fill="url(#gl)" opacity=".35"/><circle cx="16" cy="18" r="2.6" fill="#2a2433"/><circle cx="30" cy="18" r="2.6" fill="#2a2433"/>${m===5?'<circle cx="11" cy="25" r="3" fill="#fff" opacity=".35"/><circle cx="35" cy="25" r="3" fill="#fff" opacity=".35"/>':''}<path d="${mouth}" stroke="#2a2433" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>`};
 document.body.insertAdjacentHTML('afterbegin','<svg width="0" height="0" style="position:absolute"><defs><radialGradient id="gl" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs></svg>');
 
+let SB=null,USER=null,syncing=false,syncAgain=false,lastSync=0;
 let E={},habits=DEF_HABITS.slice(),cur=TODAY,view='write',editHabits=false,memSkip=0,dirty=false;
 const status=t=>{$('#status').textContent=t};
 const blank=()=>({mood:0,fav:'',text:'',habits:{},photos:[],starred:false});
@@ -348,7 +353,7 @@ async function fput(dir,name,data){const d=await sub(dir);const fh=await d.getFi
 async function fdel(dir,name){try{await (await sub(dir)).removeEntry(name)}catch(e){}}
 async function fget(dir,name){try{return await (await (await sub(dir)).getFileHandle(name)).getFile()}catch(e){return null}}
 const lost=()=>{pendingDir=DIR;DIR=null;status('Lost access to your journal folder. Click "Reconnect folder" so nothing is missed.');renderMemory()};
-async function folderEntry(e){if(!DIR)return;try{if(hasContent(e))await fput('entries',e.date+'.json',JSON.stringify(e,null,1));else await fdel('entries',e.date+'.json')}catch(x){lost()}}
+async function folderEntry(e){if(!DIR)return;const go=async()=>{if(hasContent(e))await fput('entries',e.date+'.json',JSON.stringify(e,null,1));else await fdel('entries',e.date+'.json')};try{await go()}catch(x){try{await new Promise(r=>setTimeout(r,400));await go()}catch(y){lost()}}}
 async function loadFolder(){
  status('Reading your journal folder…');let n=0;
  const ed=await sub('entries');
@@ -359,27 +364,36 @@ async function loadFolder(){
  const hf=await fget('','habits.json');if(hf){try{const h=JSON.parse(await hf.text());if(Array.isArray(h)&&h.length){habits=h;await tx('meta','readwrite',s=>s.put(habits,'habits'))}}catch(x){}}else await fput('','habits.json',JSON.stringify(habits));
  const ids=await tx('photos','readonly',s=>s.getAllKeys());
  for(const id of ids)if(!(await fget('photos',id))){const b=await tx('photos','readonly',s=>s.get(id));if(b)await fput('photos',id,b)}
- await fput('','README.txt','This folder is your private journal. Open "My Journal.html" in Chrome and choose this folder to read or continue it.\nentries/ has one file per day, photos/ has your pictures. Do not rename files.\n');
+ await fput('','README.txt','This folder is your private journal. Open "My Journal.html" in Chrome and choose this folder to read or continue it.\nentries/ has one file per day, photos/ has your pictures, backups/ has a weekly safety copy of your text (use Restore to load one). Do not rename files.\n');
  status(`${Object.keys(E).length} pages · saved as files in your "${DIR.name}" folder`);
 }
-async function useDir(h){DIR=h;pendingDir=null;await tx('meta','readwrite',s=>s.put(h,'dir'));try{await loadFolder()}catch(e){status('Could not read that folder.')}renderAll()}
+async function snapshot(){
+ if(!DIR||!Object.keys(E).length)return;
+ try{const last=await tx('meta','readonly',s=>s.get('lastSnap'))||0;if(Date.now()-last<7*864e5)return;
+  const name=`journal-${TODAY}.json`;
+  await fput('backups',name,JSON.stringify({app:'my-journal',version:1,saved:new Date().toISOString(),habits,entries:Object.values(E),photos:[]}));
+  await tx('meta','readwrite',s=>s.put(Date.now(),'lastSnap'));
+  const bd=await sub('backups');const names=[];for await(const [n,h] of bd.entries())if(h.kind==='file'&&/^journal-\d{4}-\d{2}-\d{2}\.json$/.test(n))names.push(n);
+  names.sort();for(const n of names.slice(0,-8))await fdel('backups',n)}catch(e){}}
+async function useDir(h){DIR=h;pendingDir=null;await tx('meta','readwrite',s=>s.put(h,'dir'));try{await loadFolder();snapshot()}catch(e){status('Could not read that folder.')}renderAll()}
 async function chooseFolder(){try{const h=await showDirectoryPicker({id:'my-journal',mode:'readwrite'});await useDir(h)}catch(e){}}
 async function reconnect(){try{if(await pendingDir.requestPermission({mode:'readwrite'})==='granted')await useDir(pendingDir)}catch(e){chooseFolder()}}
 function writeEntry(k,data){
  data.updated=Date.now();data.date=k;E[k]=data;
- chain=chain.then(()=>tx('entries','readwrite',s=>hasContent(data)?s.put(data):s.delete(k))).then(()=>folderEntry(data)).catch(()=>status('Could not save — your browser storage may be full. Make a backup and remove some photos.'));
+ chain=chain.then(()=>tx('entries','readwrite',s=>hasContent(data)?s.put(data):s.delete(k))).then(()=>folderEntry(data)).then(()=>hasContent(data)?cloudPush(data):cloudDelete(data.date)).catch(()=>status('Could not save — your browser storage may be full. Make a backup and remove some photos.'));
  return chain}
-function writeHabits(){chain=chain.then(()=>tx('meta','readwrite',s=>s.put(habits,'habits'))).then(()=>DIR&&fput('','habits.json',JSON.stringify(habits))).catch(()=>{})}
+function writeHabits(){chain=chain.then(()=>tx('meta','readwrite',s=>{s.put(habits,'habits');s.put(Date.now(),'habitsUpdated')})).then(()=>cloudHabits()).then(()=>DIR&&fput('','habits.json',JSON.stringify(habits))).catch(()=>{})}
 const URLS={};
 async function photoURL(id){if(URLS[id])return URLS[id];let b=await tx('photos','readonly',s=>s.get(id));
- if(!b&&DIR){b=await fget('photos',id);if(b)await tx('photos','readwrite',s=>s.put(b,id))}if(!b)return '';return URLS[id]=URL.createObjectURL(b)}
+ if(!b&&DIR){b=await fget('photos',id);if(b)await tx('photos','readwrite',s=>s.put(b,id))}if(!b&&SB&&USER){try{const r=await SB.storage.from('photos').download(USER.id+'/'+id);if(r.data){b=r.data;await tx('photos','readwrite',s=>s.put(b,id));if(DIR)fput('photos',id,b).catch(()=>{})}}catch(e){}}
+ if(!b)return '';return URLS[id]=URL.createObjectURL(b)}
 function hydrate(){document.querySelectorAll('img[data-pid]:not([src])').forEach(async im=>{const u=await photoURL(im.dataset.pid);if(u)im.src=u})}
 new MutationObserver(hydrate).observe(document.body,{childList:true,subtree:true});
 async function shrink(file){try{const bmp=await createImageBitmap(file);const sc=Math.min(1,1600/Math.max(bmp.width,bmp.height));if(sc===1&&file.size<1.5e6)return file;
  const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
  return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.86))}catch(e){return file}}
-const assets={async upload(f){const b=await shrink(f);const ext=/png/.test(b.type)?'.png':/webp/.test(b.type)?'.webp':/gif/.test(b.type)?'.gif':'.jpg';const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+ext;await tx('photos','readwrite',s=>s.put(b,id));if(DIR){try{await fput('photos',id,b)}catch(e){lost()}}return {id}}};
-const delPhoto=id=>tx('photos','readwrite',s=>s.delete(id)).then(()=>DIR&&fdel('photos',id)).catch(()=>{});
+const assets={async upload(f){const b=await shrink(f);const ext=/png/.test(b.type)?'.png':/webp/.test(b.type)?'.webp':/gif/.test(b.type)?'.gif':'.jpg';const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+ext;await tx('photos','readwrite',s=>s.put(b,id));if(DIR){try{await fput('photos',id,b)}catch(e){lost()}}cloudPhotoUp(id,b);return {id}}};
+const delPhoto=id=>tx('photos','readwrite',s=>s.delete(id)).then(()=>DIR&&fdel('photos',id)).then(()=>{if(SB&&USER)return SB.storage.from('photos').remove([USER.id+'/'+id])}).catch(()=>{});
 /* backups */
 const b64=b=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});
 async function backup(){
@@ -414,9 +428,10 @@ function renderMemory(){
  n.innerHTML=!hasContent(E[TODAY])?`<div class="nudge"><span>Today's page is still blank. Two lines and a mood is enough.</span><button class="btn sm" id="goToday">Write today</button></div>`:'';
  if(isMonthEnd()||new Date().getDate()===1){const m=isMonthEnd()?TODAY.slice(0,7):iso(new Date(Date.now()-864e5)).slice(0,7);n.innerHTML+=`<div class="nudge" style="background:var(--coral);color:#fff"><span>Your ${esc(MONTHN(m))} in review is ready.</span><button class="btn sm" style="background:#fff;color:var(--coral)" data-recap="${m}">See my month</button></div>`}
  if(!DIR)n.innerHTML=(canFolder?(pendingDir?`<div class="nudge" style="background:var(--card)"><span>Click to reopen your journal folder <b>${esc(pendingDir.name)}</b> (your browser asks once per visit).</span><button class="btn sm" id="recon">Reconnect folder</button></div>`
-  :`<div class="nudge" style="background:var(--card)"><span><b>Choose a folder on your Mac to keep your journal in.</b> Every page and photo is saved there as a real file, so clearing your browser never deletes it. Make a new folder called <b>Journal</b> (for example in Documents) and choose it.</span><button class="btn sm" id="pickDir">Choose folder</button></div>`)
+  :`<div class="nudge" style="background:var(--card)"><span><b>Choose a folder on your computer to keep your journal in.</b> Every page and photo is saved there as a real file, so clearing your browser never deletes it. Make a new folder called <b>Journal</b> (for example in Documents) and choose it.</span><button class="btn sm" id="pickDir">Choose folder</button></div>`)
   :`<div class="nudge" style="background:var(--card)"><span>To save your journal as real files in a folder, open this file in <b>Google Chrome</b> or <b>Microsoft Edge</b>. In this browser your pages live only in browser storage.</span></div>`)+n.innerHTML;
- if(!DIR&&!canFolder&&Object.keys(E).length>3&&Date.now()-lastBackup>14*864e5)n.innerHTML+=`<div class="nudge" style="background:var(--card)"><span>${lastBackup?'It has been a while since your last backup.':'Your journal lives only in this browser right now. Choose a folder above, or save a backup file.'}</span><button class="btn sm" id="bk2">Back up now</button></div>`;
+ if(!DIR&&Object.keys(E).length>3&&Date.now()-lastBackup>14*864e5)n.innerHTML+=`<div class="nudge" style="background:var(--card)"><span>${lastBackup?'It has been a while since your last backup.':'Your journal lives only in this browser right now. Choose a folder above, or save a backup file.'}</span><button class="btn sm" id="bk2">Back up now</button></div>`;
+ if(SB&&!USER)n.innerHTML+=`<div class="nudge" style="background:var(--card)"><span>Sign in to keep your journal in a private online account and open it on your other devices.</span><button class="btn sm" id="goAcct">Sign in</button></div>`;
  const k=pickMemory(),m=$('#memory');
  if(!k){m.innerHTML='';return}
  const e=E[k],yrs=+TODAY.slice(0,4)-+k.slice(0,4),same=k.slice(5)===TODAY.slice(5);
@@ -536,7 +551,12 @@ function turn(box,html,dir){
  }else box.innerHTML=html;
 }
 let tmr;
-function edit(fn){const e=get(cur);fn(e);E[cur]=e;dirty=true;$('#saved').textContent='Writing…';clearTimeout(tmr);tmr=setTimeout(async()=>{dirty=false;await writeEntry(cur,get(cur));const s=$('#saved');if(s)s.textContent='Saved';renderMemory()},900)}
+let pendingKey=null;
+function saveNow(){clearTimeout(tmr);if(!dirty||!pendingKey)return Promise.resolve();dirty=false;const k=pendingKey;return writeEntry(k,get(k)).then(()=>{const s=$('#saved');if(s&&cur===k)s.textContent='Saved';renderMemory()})}
+function edit(fn){if(dirty&&pendingKey&&pendingKey!==cur)saveNow();const e=get(cur);fn(e);E[cur]=e;dirty=true;pendingKey=cur;$('#saved').textContent='Writing…';clearTimeout(tmr);tmr=setTimeout(saveNow,900)}
+addEventListener('pagehide',saveNow);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
+addEventListener('beforeunload',ev=>{if(dirty){saveNow();ev.preventDefault();ev.returnValue=''}});
 
 /* ---------- book view ---------- */
 let list=[],idx=0;
@@ -606,10 +626,10 @@ async function deletePages(keys){
  clearTimeout(undoT);await purge();
  if(keys.includes(cur)){clearTimeout(tmr);dirty=false}
  trash=keys.map(k=>E[k]).filter(Boolean);
- for(const k of keys){delete E[k];msel.delete(k);chain=chain.then(()=>tx('entries','readwrite',s=>s.delete(k))).then(()=>DIR&&fdel('entries',k+'.json')).catch(()=>{})}
+ for(const k of keys){delete E[k];msel.delete(k);chain=chain.then(()=>tx('entries','readwrite',s=>s.delete(k))).then(()=>DIR&&fdel('entries',k+'.json')).then(()=>cloudDelete(k)).catch(()=>{})}
  await chain;renderAll();if(view==='write')renderWrite();
  toast(keys.length===1?`Page from ${nice(keys[0])} deleted.`:`${keys.length} pages deleted.`,async()=>{clearTimeout(undoT);const t=trash||[];trash=null;
-  for(const e of t){E[e.date]=e;await tx('entries','readwrite',s=>s.put(e));await folderEntry(e)}$('#toast').className='';renderAll();if(view==='write')renderWrite()});
+  for(const e of t){E[e.date]=e;await tx('entries','readwrite',s=>s.put(e));await folderEntry(e);cloudPush(e)}$('#toast').className='';renderAll();if(view==='write')renderWrite()});
  undoT=setTimeout(purge,9000)}
 function armed(btn,label,fn){if(btn.dataset.armed){delete btn.dataset.armed;fn();return}btn.dataset.armed=1;const old=btn.textContent;btn.textContent=label;btn.classList.add('danger');
  setTimeout(()=>{if(btn.isConnected&&btn.dataset.armed){delete btn.dataset.armed;btn.textContent=old;btn.classList.remove('danger')}},3500)}
@@ -803,6 +823,105 @@ function setupReminder(){const b=$('#notif');if(!('Notification' in window)){b.h
  tick();setInterval(tick,6e4)}
 async function askNotif(){try{await Notification.requestPermission()}catch(e){}setupReminder()}
 renderWrite();renderMemory();
+
+/* ---------- optional private cloud sync (Supabase) ----------
+   Off until CLOUD_URL and CLOUD_KEY are filled in (see CLOUD-SETUP.md).
+   The key below is the PUBLIC "anon" key. Privacy comes from the row-level rules in supabase-setup.sql. */
+const CLOUD_URL='https://qhidiprpchboccwoxkxf.supabase.co',CLOUD_KEY='sb_publishable_rfnyxS1ORbvJaLOQrglRXQ_1Mi6s4iY';
+const cloudUsed=()=>!!(CLOUD_URL&&CLOUD_KEY);
+const loadSB=()=>new Promise(r=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js';s.onload=()=>r(!!window.supabase);s.onerror=()=>r(false);document.head.appendChild(s)});
+const syncMsg=t=>{const el=$('#syncst');if(el)el.textContent=t};
+const metaGet=k=>tx('meta','readonly',s=>s.get(k));
+const metaPut=(k,v)=>tx('meta','readwrite',s=>s.put(v,k));
+async function cloudPush(e){
+ if(!cloudUsed())return;
+ try{const d=new Set((await metaGet('cloudDel'))||[]);if(d.delete(e.date))await metaPut('cloudDel',[...d])}catch(x){}
+ if(!SB||!USER)return;
+ try{const {error}=await SB.from('entries').upsert({user_id:USER.id,date:e.date,updated:e.updated||Date.now(),data:e});if(error)throw error}catch(x){}}
+async function cloudDelete(k){
+ if(!cloudUsed())return;
+ try{const d=new Set((await metaGet('cloudDel'))||[]);d.add(k);await metaPut('cloudDel',[...d]);
+  if(SB&&USER){const {error}=await SB.from('entries').delete().eq('date',k);if(!error){d.delete(k);await metaPut('cloudDel',[...d])}}}catch(x){}}
+async function cloudHabits(){
+ if(!SB||!USER)return;
+ try{const t=(await metaGet('habitsUpdated'))||Date.now();await SB.from('journal_meta').upsert({user_id:USER.id,key:'habits',value:habits,updated:t})}catch(x){}}
+function cloudPhotoUp(id,b){if(!SB||!USER)return;try{Promise.resolve(SB.storage.from('photos').upload(USER.id+'/'+id,b,{contentType:b.type||'image/jpeg',upsert:true})).catch(()=>{})}catch(x){}}
+async function wipeLocal(){
+ for(const st of ['entries','photos','meta'])await tx(st,'readwrite',s=>s.clear());
+ E={};habits=DEF_HABITS.slice();DIR=null;pendingDir=null;for(const k in URLS)delete URLS[k]}
+async function cloudSync(){
+ if(!SB||!USER)return;
+ if(syncing){syncAgain=true;return}
+ syncing=true;const uid=USER.id;
+ try{
+  syncMsg('Syncing…');
+  const owner=await metaGet('cloudUser');
+  if(owner&&owner!==uid){
+   if(!confirm("This browser still holds a different account's journal. To keep each account private, that copy will now be removed from this browser (it stays safe in that account online). Continue?")){await SB.auth.signOut();return}
+   await wipeLocal();renderAll()}
+  await metaPut('cloudUser',uid);
+  /* deletions made while offline */
+  const dels=new Set((await metaGet('cloudDel'))||[]);
+  for(const k of [...dels]){const {error}=await SB.from('entries').delete().eq('date',k);if(!error)dels.delete(k)}
+  await metaPut('cloudDel',[...dels]);
+  /* pull newer pages */
+  const {data:rows,error:e1}=await SB.from('entries').select('date,updated,data');if(e1)throw e1;
+  const remote=new Map();
+  for(const r of rows){if(dels.has(r.date))continue;remote.set(r.date,r.updated||0);const c=E[r.date];
+   if(!c||(r.updated||0)>(c.updated||0)){const e=Object.assign({},r.data,{date:r.date,updated:r.updated||0});E[r.date]=e;await tx('entries','readwrite',s=>s.put(e));await folderEntry(e)}}
+  /* push newer or missing pages */
+  const up=[];for(const e of Object.values(E))if(hasContent(e)&&(!remote.has(e.date)||remote.get(e.date)<(e.updated||0)))up.push({user_id:uid,date:e.date,updated:e.updated||0,data:e});
+  for(let i=0;i<up.length;i+=50){const {error}=await SB.from('entries').upsert(up.slice(i,i+50));if(error)throw error}
+  /* habits */
+  const {data:hr,error:e2}=await SB.from('journal_meta').select('value,updated').eq('key','habits').maybeSingle();if(e2)throw e2;
+  const hl=(await metaGet('habitsUpdated'))||0;
+  if(hr&&(hr.updated||0)>hl&&Array.isArray(hr.value)&&hr.value.length){habits=hr.value;await metaPut('habits',habits);await metaPut('habitsUpdated',hr.updated)}
+  else if(!hr||hl>(hr.updated||0)){const t=hl||Date.now();await SB.from('journal_meta').upsert({user_id:uid,key:'habits',value:habits,updated:t});if(!hl)await metaPut('habitsUpdated',t)}
+  /* photos: upload missing ones (others download when first shown) */
+  const have=new Set();for(let off=0;;off+=1000){const {data:ls,error:e3}=await SB.storage.from('photos').list(uid,{limit:1000,offset:off});if(e3)throw e3;(ls||[]).forEach(f=>have.add(f.name));if(!ls||ls.length<1000)break}
+  const ids=await tx('photos','readonly',s=>s.getAllKeys());
+  for(const id of ids)if(!have.has(id)){const b=await tx('photos','readonly',s=>s.get(id));if(b){const {error}=await SB.storage.from('photos').upload(uid+'/'+id,b,{contentType:b.type||'image/jpeg',upsert:true});if(error)throw error}}
+  lastSync=Date.now();syncMsg('Synced at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.');
+  const n=Object.values(E).filter(hasContent).length;status(DIR?`${n} pages · saved in your "${DIR.name}" folder and your online account`:`${n} page${n===1?'':'s'} · in this browser and your online account`);
+  renderAll();
+ }catch(x){syncMsg('Could not sync yet, will retry. ('+((x&&x.message)||'offline')+')')}
+ finally{syncing=false;if(syncAgain){syncAgain=false;setTimeout(cloudSync,500)}}}
+function renderAccount(){
+ const p=$('#acctPanel');if(!p)return;p.hidden=!cloudUsed();if(!cloudUsed())return;
+ const note=$('#privNote');if(note)note.textContent='Your pages are saved in the folder you choose. When you are signed in they are also kept in your private online account, so you can open the journal on other devices. Only you can read them. For extra safety you can still copy your folder to a pen drive now and then.';
+ const a=$('#acct');
+ if(!SB){a.innerHTML='<p class="note">Online sync is loading, or you are offline. Your journal still works and saves on this computer.</p>';return}
+ a.innerHTML=USER
+  ?`<p>Signed in as <b>${esc(USER.email)}</b>. <span id="syncst"></span></p><div class="pick"><button class="btn" id="syncNow">Sync now</button><button class="btn ghost" id="signOut">Sign out</button></div>`
+  :`<p>Sign in to keep your journal in a private online account and use it on your other devices.</p><form id="authForm" class="pick"><input id="aEmail" type="email" placeholder="Email" autocomplete="email" aria-label="Email" required><input id="aPass" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" aria-label="Password" minlength="8" required><button class="btn" type="submit">Sign in</button><button class="btn ghost" type="button" id="signUp">Create account</button><button class="btn ghost" type="button" id="forgot">Forgot password</button></form><p class="note" id="authMsg"></p>`}
+async function doAuth(mode){
+ const em=$('#aEmail').value.trim(),pw=$('#aPass').value,m=$('#authMsg');
+ if(!em||pw.length<8){m.textContent='Enter your email and a password of at least 8 characters.';return}
+ m.textContent='Please wait…';
+ const back=location.href.split('#')[0].split('?')[0];
+ const r=mode==='up'?await SB.auth.signUp({email:em,password:pw,options:{emailRedirectTo:back}}):await SB.auth.signInWithPassword({email:em,password:pw});
+ if(r.error){m.textContent=r.error.message;return}
+ if(mode==='up'&&!r.data.session)m.textContent='Almost done: open the email we just sent, click the link, then come back and sign in.'}
+async function doForgot(){
+ const em=$('#aEmail').value.trim(),m=$('#authMsg');if(!em){m.textContent='Type your email above first.';return}
+ const {error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:location.href.split('#')[0].split('?')[0]});
+ m.textContent=error?error.message:'If that email has an account, a reset link is on its way.'}
+document.addEventListener('submit',ev=>{if(ev.target.id!=='authForm')return;ev.preventDefault();doAuth('in')});
+document.addEventListener('click',ev=>{const id=ev.target.closest&&ev.target.closest('button')?.id;if(!id)return;
+ if(id==='signUp')doAuth('up');else if(id==='forgot')doForgot();else if(id==='signOut'&&SB)SB.auth.signOut();else if(id==='syncNow')cloudSync();else if(id==='goAcct')show('import')});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SB&&USER&&Date.now()-lastSync>60000)cloudSync()});
+async function cloudInit(){
+ renderAccount();
+ if(!cloudUsed()||!(await loadSB())){return}
+ try{SB=window.supabase.createClient(CLOUD_URL,CLOUD_KEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true}})}catch(e){SB=null;return}
+ const {data}=await SB.auth.getSession();USER=data&&data.session?data.session.user:null;
+ SB.auth.onAuthStateChange((ev,sess)=>{
+  const u=sess?sess.user:null,changed=(u?u.id:null)!==(USER?USER.id:null);USER=u;
+  setTimeout(async()=>{
+   if(ev==='PASSWORD_RECOVERY'){const np=prompt('Choose a new password (8 or more characters):');if(np&&np.length>=8){const {error}=await SB.auth.updateUser({password:np});alert(error?error.message:'Password updated.')}}
+   if(changed){renderAccount();renderMemory();if(u)cloudSync()}},0)});
+ renderAccount();renderMemory();if(USER)cloudSync()}
+
 (async()=>{
  try{IDB=await idbOpen()}catch(e){status('This browser blocked local storage. Open the file in Chrome, Edge or Safari (not a private window).');return}
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
@@ -811,8 +930,9 @@ renderWrite();renderMemory();
  lastBackup=await tx('meta','readonly',s=>s.get('lastBackup'))||0;
  status(`${all.length} page${all.length===1?'':'s'} · in browser storage only`);
  const h=await tx('meta','readonly',s=>s.get('dir')).catch(()=>null);
- if(h&&h.queryPermission){try{if(await h.queryPermission({mode:'readwrite'})==='granted'){DIR=h;await loadFolder()}else pendingDir=h}catch(e){pendingDir=h}}
+ if(h&&h.queryPermission){try{if(await h.queryPermission({mode:'readwrite'})==='granted'){DIR=h;await loadFolder();snapshot()}else pendingDir=h}catch(e){pendingDir=h}}
  renderAll();
+ cloudInit();
  setupReminder();route();
 })();
 }
