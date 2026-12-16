@@ -997,7 +997,7 @@ async function doForgot(){
  const {error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:backURL()});
  authSay(error?nice_err(error.message):'If that email has an account, a reset link is on its way.',error?'err':'ok')}
 async function doGoogle(){
- authSay('Opening Google…');try{localStorage.setItem('authTried','1')}catch(e){}
+ authSay('Opening Google…');
  const {error}=await SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:backURL()}});
  if(error)authSay(nice_err(error.message),'err')}
 document.addEventListener('submit',ev=>{if(ev.target.id!=='authForm')return;ev.preventDefault();doAuth()});
@@ -1006,42 +1006,31 @@ document.addEventListener('click',ev=>{const id=ev.target.closest&&ev.target.clo
  else if(id==='authSwap')openAuth(authMode==='up'?'in':'up');else if(id==='authX')$('#authDlg').close();
  else if(id==='forgot')doForgot();else if(id==='gBtn')doGoogle();
  else if(id==='signOut'&&SB)SB.auth.signOut();else if(id==='syncNow')cloudSync();
- else if(id==='diagHide'){const c=$('#diag');c&&c.remove();try{localStorage.removeItem('authTried')}catch(e){}}else if(id==='chipIn')openAuth('in');else if(id==='avBtn')openMenu();
+ else if(id==='chipIn')openAuth('in');else if(id==='avBtn')openMenu();
  else if(id==='mSync'){closeMenu();cloudSync()}else if(id==='mBackup'){closeMenu();show('import')}
  else if(id==='mOut'){closeMenu();SB&&SB.auth.signOut()}});
 document.addEventListener('click',ev=>{if($('#acctMenu')&&!ev.target.closest('#accwrap'))closeMenu()});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&$('#acctMenu')){closeMenu();const b=$('#avBtn');b&&b.focus()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SB&&USER&&Date.now()-lastSync>60000)cloudSync()});
-function diagShow(d){let c=$('#diag');if(!c){c=document.createElement('div');c.id='diag';c.style.cssText='position:fixed;left:12px;bottom:12px;z-index:99;width:min(560px,calc(100vw - 24px));background:#000d;color:#fff;border-radius:12px;padding:12px 14px;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto';document.body.appendChild(c)}
- c.innerHTML='<b>Sign-in details</b>\n'+esc(d.join('\n'))+'\n<button class="btn sm" id="diagHide" style="margin-top:8px">Hide</button>'}
 async function cloudInit(){
  renderAccount();
  if(!cloudUsed()||!(await loadSB())){return}
  try{const j=await (await fetch(CLOUD_URL+'/auth/v1/settings',{headers:{apikey:CLOUD_KEY}})).json();GOOGLE_ON=!!(j&&j.external&&j.external.google)}catch(e){}
  try{SB=window.supabase.createClient(CLOUD_URL,CLOUD_KEY,{auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}})}catch(e){SB=null;return}
- const diag=[],dl=t=>diag.push(t);
- const q0=new URLSearchParams(location.search),h0=new URLSearchParams(location.hash.slice(1));
- let tried=false;try{tried=localStorage.getItem('authTried')==='1'}catch(e){}
- const diagOn=tried||q0.has('code')||q0.has('error')||h0.has('error')||h0.has('access_token');
- dl('page: '+location.origin+location.pathname);
- dl('url has: code='+q0.has('code')+' | error='+(q0.get('error_description')||q0.get('error')||h0.get('error_description')||'none')+' | hash keys='+([...h0.keys()].join(',')||'none'));
- try{dl('stored keys: '+(Object.keys(localStorage).filter(k=>k.startsWith('sb-')).map(k=>k.replace(/^sb-[a-z0-9]+-/,'')).join(', ')||'none'))}catch(e){dl('storage blocked')}
- SB.auth.onAuthStateChange((ev,sess)=>dl('event: '+ev+(sess?' (has session)':' (no session)')));
  /* finish a Google / email-link login ourselves so any problem is shown, not hidden */
  {const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
   const bad=q.get('error_description')||h.get('error_description')||q.get('error')||h.get('error'),code=q.get('code');
   let msg=bad?bad.replace(/\+/g,' '):'';
-  if(!bad&&code){try{const r=await SB.auth.exchangeCodeForSession(code);dl('exchange: '+(r.error?'ERROR '+r.error.message:'ok'));if(r.error)msg=r.error.message;else{let rp=false;try{rp=localStorage.getItem('resetPending')==='1';localStorage.removeItem('resetPending')}catch(e){}if(rp)setTimeout(async()=>{const np=prompt('Choose a new password (8 or more characters):');if(np&&np.length>=8){const {error}=await SB.auth.updateUser({password:np});alert(error?error.message:'Password updated.')}},600)}}catch(e){msg=(e&&e.message)||'unknown error';dl('exchange threw: '+msg)}}
+  if(!bad&&code){try{const r=await SB.auth.exchangeCodeForSession(code);if(r.error)msg=r.error.message;else{let rp=false;try{rp=localStorage.getItem('resetPending')==='1';localStorage.removeItem('resetPending')}catch(e){}if(rp)setTimeout(async()=>{const np=prompt('Choose a new password (8 or more characters):');if(np&&np.length>=8){const {error}=await SB.auth.updateUser({password:np});alert(error?error.message:'Password updated.')}},600)}}catch(e){msg=(e&&e.message)||'unknown error'}}
   if(bad||code||/error/.test(location.hash))try{history.replaceState(null,'',location.pathname)}catch(e){}
   if(msg){status('Sign-in did not finish: '+msg);setTimeout(()=>toast('Sign-in did not finish: '+msg),400)}}
- const {data,error:gse}=await SB.auth.getSession();USER=data&&data.session?data.session.user:null;dl('getSession: '+(USER?'signed in':'no session')+(gse?' ERROR '+gse.message:''));
+ const {data}=await SB.auth.getSession();USER=data&&data.session?data.session.user:null;
  SB.auth.onAuthStateChange((ev,sess)=>{
   const u=sess?sess.user:null,changed=(u?u.id:null)!==(USER?USER.id:null);USER=u;
   setTimeout(async()=>{
    if(ev==='PASSWORD_RECOVERY'){const np=prompt('Choose a new password (8 or more characters):');if(np&&np.length>=8){const {error}=await SB.auth.updateUser({password:np});alert(error?error.message:'Password updated.')}}
    if(changed){const d=$('#authDlg');if(u&&d&&d.open)d.close();renderAccount();renderMemory();if(u)cloudSync()}},0)});
- renderAccount();renderMemory();if(USER)cloudSync();
- if(diagOn){diagShow(diag);setTimeout(()=>{dl('3s later: '+(USER?'signed in':'signed out')+' | sync: '+lastSyncMsg);diagShow(diag)},3000)}}
+ renderAccount();renderMemory();if(USER)cloudSync()}
 
 (async()=>{
  try{IDB=await idbOpen()}catch(e){status('This browser blocked local storage. Open the file in Chrome, Edge or Safari (not a private window).');return}
