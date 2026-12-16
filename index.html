@@ -993,6 +993,7 @@ async function doAuth(){
  const d=$('#authDlg');if(d&&d.open)d.close()}
 async function doForgot(){
  const em=$('#aEmail').value.trim();if(!em){authSay('Type your email above first.','err');return}
+ try{localStorage.setItem('resetPending','1')}catch(e){}
  const {error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:backURL()});
  authSay(error?nice_err(error.message):'If that email has an account, a reset link is on its way.',error?'err':'ok')}
 async function doGoogle(){
@@ -1015,7 +1016,14 @@ async function cloudInit(){
  renderAccount();
  if(!cloudUsed()||!(await loadSB())){return}
  try{const j=await (await fetch(CLOUD_URL+'/auth/v1/settings',{headers:{apikey:CLOUD_KEY}})).json();GOOGLE_ON=!!(j&&j.external&&j.external.google)}catch(e){}
- try{SB=window.supabase.createClient(CLOUD_URL,CLOUD_KEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true}})}catch(e){SB=null;return}
+ try{SB=window.supabase.createClient(CLOUD_URL,CLOUD_KEY,{auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}})}catch(e){SB=null;return}
+ /* finish a Google / email-link login ourselves so any problem is shown, not hidden */
+ {const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
+  const bad=q.get('error_description')||h.get('error_description')||q.get('error')||h.get('error'),code=q.get('code');
+  let msg=bad?bad.replace(/\+/g,' '):'';
+  if(!bad&&code){try{const r=await SB.auth.exchangeCodeForSession(code);if(r.error)msg=r.error.message;else{let rp=false;try{rp=localStorage.getItem('resetPending')==='1';localStorage.removeItem('resetPending')}catch(e){}if(rp)setTimeout(async()=>{const np=prompt('Choose a new password (8 or more characters):');if(np&&np.length>=8){const {error}=await SB.auth.updateUser({password:np});alert(error?error.message:'Password updated.')}},600)}}catch(e){msg=(e&&e.message)||'unknown error'}}
+  if(bad||code||/error/.test(location.hash))try{history.replaceState(null,'',location.pathname)}catch(e){}
+  if(msg){status('Sign-in did not finish: '+msg);setTimeout(()=>toast('Sign-in did not finish: '+msg),400)}}
  const {data}=await SB.auth.getSession();USER=data&&data.session?data.session.user:null;
  SB.auth.onAuthStateChange((ev,sess)=>{
   const u=sess?sess.user:null,changed=(u?u.id:null)!==(USER?USER.id:null);USER=u;
