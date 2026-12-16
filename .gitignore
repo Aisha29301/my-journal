@@ -1,0 +1,6 @@
+# Credentials and local-only files: never commit these
+.env
+.env.*
+CLOUD-SETUP.md
+supabase-setup.sql
+.DS_Store
