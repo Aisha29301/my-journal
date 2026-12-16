@@ -253,6 +253,49 @@ body.reading .pager{max-width:var(--bw);margin:12px auto 0}
 [hidden]{display:none!important}
 @media(max-width:600px){.sky{height:104px}.ph{width:136px}.ph img{width:120px;height:120px}.memory{grid-template-columns:1fr}.memory img{width:100%;height:180px}.page{padding-inline-start:44px}.hrow{grid-template-columns:1fr auto}.hrow .dots{grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* sign-in dialog and account card */
+#authDlg{border:0;border-radius:20px;padding:0;background:var(--paper);color:var(--ink);width:min(420px,calc(100vw - 32px));box-shadow:0 30px 80px #000a;margin:auto}
+#authDlg::backdrop{background:#000a;backdrop-filter:blur(3px)}
+.auth{position:relative;padding:30px clamp(20px,5vw,34px) 24px}
+.auth h2{font:700 38px/1.1 Caveat,'Bradley Hand','Segoe Print',cursive;margin:0 0 4px}
+.auth .sub{color:var(--soft);font-size:14px;margin:0 0 20px}
+.auth .x{position:absolute;top:10px;inset-inline-end:10px;width:40px;height:40px;border:0;background:transparent;font-size:28px;line-height:1;color:var(--soft);border-radius:50%}
+.auth .x:hover{background:var(--rule)}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;border-radius:12px;border:1px solid var(--rule);background:var(--card);font-weight:700}
+.gbtn:hover{border-color:var(--soft)}
+.divider{display:flex;align-items:center;gap:12px;color:var(--soft);font-size:13px;margin:18px 0}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--rule)}
+.field{display:block;margin-bottom:12px}
+.field span{display:block;font-size:13px;font-weight:700;color:var(--soft);margin-bottom:4px}
+.field input{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--rule);background:var(--card);padding:10px 14px}
+.field input:focus{border-color:var(--coral);outline:none;box-shadow:0 0 0 3px #ef6f6c33}
+.auth .go{width:100%;min-height:48px;border-radius:12px;margin-top:4px}
+.auth .links{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-top:10px;font-size:14px}
+.linkbtn{background:none;border:0;padding:6px 0;color:var(--coral);font-weight:700;min-height:36px}
+.linkbtn:hover{text-decoration:underline}
+.amsg{min-height:20px;font-size:14px;margin:10px 0 0;color:var(--soft)}
+.amsg.err{color:#c2413d}.amsg.ok{color:#2e7d5b}
+.me{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.avatar{width:48px;height:48px;border-radius:50%;background:var(--coral);color:#fff;display:grid;place-items:center;font-weight:800;font-size:20px;flex:none}
+.me b{display:block;word-break:break-all}.me small{color:var(--soft)}
+
+/* top-right account chip + menu */
+.accwrap{position:relative;display:flex;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid #ffffff33;color:#f5efe6;border-radius:999px;min-height:44px;padding:0 16px;font-weight:700}
+.chip:hover{border-color:#ffffff88}
+.avbtn{width:44px;height:44px;border-radius:50%;border:2px solid #ffffff55;padding:0;background:var(--coral);color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center;overflow:hidden}
+.avbtn:hover,.avbtn[aria-expanded=true]{border-color:#fff}
+.avbtn img,.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.menu{position:absolute;inset-inline-end:0;top:calc(100% + 10px);z-index:60;width:min(300px,calc(100vw - 28px));background:var(--paper);color:var(--ink);border-radius:16px;box-shadow:0 24px 60px #000a;padding:8px;animation:float .2s ease-out}
+.menu .who{display:flex;gap:12px;align-items:center;padding:12px 12px 14px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+.menu .who b{display:block;line-height:1.25;word-break:break-word}
+.menu .who small{color:var(--soft);word-break:break-all}
+.menu .syncline{font-size:13px;color:var(--soft);padding:6px 12px 8px}
+.menu button.mi{display:flex;width:100%;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;background:transparent;border-radius:10px;text-align:start;font-weight:600}
+.menu button.mi:hover{background:var(--rule)}
+.menu button.out{color:#c2413d}
+@media(max-width:760px){header h1{flex:1}.accwrap{order:1;margin-inline-start:auto}nav{order:2;flex-basis:100%;margin-inline-start:0}}
 </style>
 </head>
 <body>
@@ -264,6 +307,7 @@ body.reading .pager{max-width:var(--bw);margin:12px auto 0}
   <button data-v="insights">Moods &amp; habits</button>
   <button data-v="import">Import &amp; backup</button>
  </nav>
+ <div class="accwrap" id="accwrap" hidden></div>
 </header>
 <main>
  <div class="status" id="status">Opening your journal…</div>
@@ -333,7 +377,7 @@ const face=(m,size)=>{const c=MOODS[m-1].c,mouth=[ 'M14 31 Q23 22 32 31','M15 30
  return `<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21" fill="${c}"/><circle cx="23" cy="23" r="21" fill="url(#gl)" opacity=".35"/><circle cx="16" cy="18" r="2.6" fill="#2a2433"/><circle cx="30" cy="18" r="2.6" fill="#2a2433"/>${m===5?'<circle cx="11" cy="25" r="3" fill="#fff" opacity=".35"/><circle cx="35" cy="25" r="3" fill="#fff" opacity=".35"/>':''}<path d="${mouth}" stroke="#2a2433" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>`};
 document.body.insertAdjacentHTML('afterbegin','<svg width="0" height="0" style="position:absolute"><defs><radialGradient id="gl" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs></svg>');
 
-let SB=null,USER=null,syncing=false,syncAgain=false,lastSync=0;
+let SB=null,USER=null,syncing=false,syncAgain=false,lastSync=0;let GOOGLE_ON=false,authMode='in';
 let E={},habits=DEF_HABITS.slice(),cur=TODAY,view='write',editHabits=false,memSkip=0,dirty=false;
 const status=t=>{$('#status').textContent=t};
 const blank=()=>({mood:0,fav:'',text:'',habits:{},photos:[],starred:false});
@@ -830,7 +874,8 @@ renderWrite();renderMemory();
 const CLOUD_URL='https://qhidiprpchboccwoxkxf.supabase.co',CLOUD_KEY='sb_publishable_rfnyxS1ORbvJaLOQrglRXQ_1Mi6s4iY';
 const cloudUsed=()=>!!(CLOUD_URL&&CLOUD_KEY);
 const loadSB=()=>new Promise(r=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js';s.onload=()=>r(!!window.supabase);s.onerror=()=>r(false);document.head.appendChild(s)});
-const syncMsg=t=>{const el=$('#syncst');if(el)el.textContent=t};
+let lastSyncMsg='';
+const syncMsg=t=>{lastSyncMsg=t;document.querySelectorAll('.syncst').forEach(el=>el.textContent=t)};
 const metaGet=k=>tx('meta','readonly',s=>s.get(k));
 const metaPut=(k,v)=>tx('meta','readwrite',s=>s.put(v,k));
 async function cloudPush(e){
@@ -886,40 +931,97 @@ async function cloudSync(){
   renderAll();
  }catch(x){syncMsg('Could not sync yet, will retry. ('+((x&&x.message)||'offline')+')')}
  finally{syncing=false;if(syncAgain){syncAgain=false;setTimeout(cloudSync,500)}}}
+const backURL=()=>location.href.split('#')[0].split('?')[0];
+const G_SVG='<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const uName=()=>{const m=(USER&&USER.user_metadata)||{};return m.full_name||m.name||(USER&&USER.email?USER.email.split('@')[0]:'')};
+const avatarInner=()=>{const m=(USER&&USER.user_metadata)||{};const url=m.avatar_url||m.picture;return url?`<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">`:esc((uName()||'?')[0].toUpperCase())};
+function closeMenu(){const m=$('#acctMenu');if(m)m.remove();const b=$('#avBtn');if(b)b.setAttribute('aria-expanded','false')}
+function renderChip(){
+ const w=$('#accwrap');if(!w)return;
+ if(!cloudUsed()||!SB){w.hidden=true;return}
+ w.hidden=false;
+ w.innerHTML=USER?`<button class="avbtn" id="avBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu">${avatarInner()}</button>`
+  :`<button class="chip" id="chipIn">Sign in</button>`}
+function openMenu(){
+ if($('#acctMenu')){closeMenu();return}
+ const w=$('#accwrap');$('#avBtn').setAttribute('aria-expanded','true');
+ const d=document.createElement('div');d.className='menu';d.id='acctMenu';d.setAttribute('role','menu');
+ d.innerHTML=`<div class="who"><div class="avatar" aria-hidden="true">${avatarInner()}</div><div><b>${esc(uName())}</b><small>${esc(USER.email||'')}</small></div></div>
+<div class="syncline syncst" role="status">${esc(lastSyncMsg)}</div>
+<button class="mi" role="menuitem" id="mSync">Sync now</button>
+<button class="mi" role="menuitem" id="mBackup">Backup &amp; folder</button>
+<button class="mi out" role="menuitem" id="mOut">Sign out</button>`;
+ w.appendChild(d);d.querySelector('button').focus()}
 function renderAccount(){
+ renderChip();
  const p=$('#acctPanel');if(!p)return;p.hidden=!cloudUsed();if(!cloudUsed())return;
  const note=$('#privNote');if(note)note.textContent='Your pages are saved in the folder you choose. When you are signed in they are also kept in your private online account, so you can open the journal on other devices. Only you can read them. For extra safety you can still copy your folder to a pen drive now and then.';
  const a=$('#acct');
  if(!SB){a.innerHTML='<p class="note">Online sync is loading, or you are offline. Your journal still works and saves on this computer.</p>';return}
  a.innerHTML=USER
-  ?`<p>Signed in as <b>${esc(USER.email)}</b>. <span id="syncst"></span></p><div class="pick"><button class="btn" id="syncNow">Sync now</button><button class="btn ghost" id="signOut">Sign out</button></div>`
-  :`<p>Sign in to keep your journal in a private online account and use it on your other devices.</p><form id="authForm" class="pick"><input id="aEmail" type="email" placeholder="Email" autocomplete="email" aria-label="Email" required><input id="aPass" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" aria-label="Password" minlength="8" required><button class="btn" type="submit">Sign in</button><button class="btn ghost" type="button" id="signUp">Create account</button><button class="btn ghost" type="button" id="forgot">Forgot password</button></form><p class="note" id="authMsg"></p>`}
-async function doAuth(mode){
- const em=$('#aEmail').value.trim(),pw=$('#aPass').value,m=$('#authMsg');
- if(!em||pw.length<8){m.textContent='Enter your email and a password of at least 8 characters.';return}
- m.textContent='Please wait…';
- const back=location.href.split('#')[0].split('?')[0];
- const r=mode==='up'?await SB.auth.signUp({email:em,password:pw,options:{emailRedirectTo:back}}):await SB.auth.signInWithPassword({email:em,password:pw});
- if(r.error){m.textContent=r.error.message;return}
- if(mode==='up'&&!r.data.session)m.textContent='Almost done: open the email we just sent, click the link, then come back and sign in.'}
+  ?`<div class="me"><div class="avatar" aria-hidden="true">${avatarInner()}</div><div><b>${esc(uName())}</b><small>${esc(USER.email||'')}</small><br><small class="syncst">${esc(lastSyncMsg)}</small></div></div><div class="pick"><button class="btn" id="syncNow">Sync now</button><button class="btn ghost" id="signOut">Sign out</button></div>`
+  :`<p>Keep your journal in a private online account and open it on your other devices. Only you can read it.</p><div class="pick"><button class="btn" id="openIn">Sign in</button><button class="btn ghost" id="openUp">Create account</button></div>`}
+function authHTML(){const up=authMode==='up';
+ return `<form class="auth" id="authForm" novalidate>
+<button type="button" class="x" id="authX" aria-label="Close">×</button>
+<h2>${up?'Create your account':'Welcome back'}</h2>
+<p class="sub">${up?'Keep your journal private and open it on all your devices.':'Sign in to open your journal on this device.'}</p>
+${GOOGLE_ON?`<button type="button" class="gbtn" id="gBtn">${G_SVG}Continue with Google</button><div class="divider">or</div>`:''}
+<label class="field"><span>Email</span><input id="aEmail" type="email" autocomplete="email" inputmode="email" required></label>
+<label class="field"><span>Password</span><input id="aPass" type="password" autocomplete="${up?'new-password':'current-password'}" placeholder="${up?'At least 8 characters':''}" required></label>
+<button class="btn go" type="submit">${up?'Create account':'Sign in'}</button>
+<p class="amsg" id="authMsg" role="status" aria-live="polite"></p>
+<div class="links"><button type="button" class="linkbtn" id="authSwap">${up?'Already have an account? Sign in':'New here? Create an account'}</button>${up?'':'<button type="button" class="linkbtn" id="forgot">Forgot password?</button>'}</div>
+</form>`}
+function openAuth(m){
+ authMode=m;const old=$('#aEmail')?$('#aEmail').value:'';
+ let d=$('#authDlg');if(!d){d=document.createElement('dialog');d.id='authDlg';document.body.appendChild(d);d.addEventListener('click',e=>{if(e.target===d)d.close()})}
+ d.innerHTML=authHTML();if(!d.open)d.showModal();
+ if(old)$('#aEmail').value=old;setTimeout(()=>$('#aEmail').focus(),30)}
+const authSay=(t,k)=>{const m=$('#authMsg');if(m){m.textContent=t;m.className='amsg'+(k?' '+k:'')}};
+const nice_err=m=>/invalid login/i.test(m)?"That email and password don't match.":/not confirmed/i.test(m)?'Please confirm your email first. Check your inbox (and spam).':/rate limit/i.test(m)?'Too many tries. Please wait a few minutes and try again.':m;
+async function doAuth(){
+ const em=$('#aEmail').value.trim(),pw=$('#aPass').value,up=authMode==='up';
+ if(!/^\S+@\S+\.\S+$/.test(em)){authSay('Enter a valid email address.','err');return}
+ if(pw.length<8){authSay('Your password needs at least 8 characters.','err');return}
+ authSay('One moment…');
+ const r=up?await SB.auth.signUp({email:em,password:pw,options:{emailRedirectTo:backURL()}}):await SB.auth.signInWithPassword({email:em,password:pw});
+ if(r.error){authSay(nice_err(r.error.message),'err');return}
+ if(up){
+  if(r.data.user&&r.data.user.identities&&!r.data.user.identities.length){authSay('That email already has an account. Please sign in instead.','err');return}
+  if(!r.data.session){authSay('Almost done! Open the email we just sent you and click the link, then come back and sign in.','ok');return}}
+ const d=$('#authDlg');if(d&&d.open)d.close()}
 async function doForgot(){
- const em=$('#aEmail').value.trim(),m=$('#authMsg');if(!em){m.textContent='Type your email above first.';return}
- const {error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:location.href.split('#')[0].split('?')[0]});
- m.textContent=error?error.message:'If that email has an account, a reset link is on its way.'}
-document.addEventListener('submit',ev=>{if(ev.target.id!=='authForm')return;ev.preventDefault();doAuth('in')});
+ const em=$('#aEmail').value.trim();if(!em){authSay('Type your email above first.','err');return}
+ const {error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:backURL()});
+ authSay(error?nice_err(error.message):'If that email has an account, a reset link is on its way.',error?'err':'ok')}
+async function doGoogle(){
+ authSay('Opening Google…');
+ const {error}=await SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:backURL()}});
+ if(error)authSay(nice_err(error.message),'err')}
+document.addEventListener('submit',ev=>{if(ev.target.id!=='authForm')return;ev.preventDefault();doAuth()});
 document.addEventListener('click',ev=>{const id=ev.target.closest&&ev.target.closest('button')?.id;if(!id)return;
- if(id==='signUp')doAuth('up');else if(id==='forgot')doForgot();else if(id==='signOut'&&SB)SB.auth.signOut();else if(id==='syncNow')cloudSync();else if(id==='goAcct')show('import')});
+ if(id==='openIn'||id==='goAcct')openAuth('in');else if(id==='openUp')openAuth('up');
+ else if(id==='authSwap')openAuth(authMode==='up'?'in':'up');else if(id==='authX')$('#authDlg').close();
+ else if(id==='forgot')doForgot();else if(id==='gBtn')doGoogle();
+ else if(id==='signOut'&&SB)SB.auth.signOut();else if(id==='syncNow')cloudSync();
+ else if(id==='chipIn')openAuth('in');else if(id==='avBtn')openMenu();
+ else if(id==='mSync'){closeMenu();cloudSync()}else if(id==='mBackup'){closeMenu();show('import')}
+ else if(id==='mOut'){closeMenu();SB&&SB.auth.signOut()}});
+document.addEventListener('click',ev=>{if($('#acctMenu')&&!ev.target.closest('#accwrap'))closeMenu()});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&$('#acctMenu')){closeMenu();const b=$('#avBtn');b&&b.focus()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SB&&USER&&Date.now()-lastSync>60000)cloudSync()});
 async function cloudInit(){
  renderAccount();
  if(!cloudUsed()||!(await loadSB())){return}
+ try{const j=await (await fetch(CLOUD_URL+'/auth/v1/settings',{headers:{apikey:CLOUD_KEY}})).json();GOOGLE_ON=!!(j&&j.external&&j.external.google)}catch(e){}
  try{SB=window.supabase.createClient(CLOUD_URL,CLOUD_KEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true}})}catch(e){SB=null;return}
  const {data}=await SB.auth.getSession();USER=data&&data.session?data.session.user:null;
  SB.auth.onAuthStateChange((ev,sess)=>{
   const u=sess?sess.user:null,changed=(u?u.id:null)!==(USER?USER.id:null);USER=u;
   setTimeout(async()=>{
    if(ev==='PASSWORD_RECOVERY'){const np=prompt('Choose a new password (8 or more characters):');if(np&&np.length>=8){const {error}=await SB.auth.updateUser({password:np});alert(error?error.message:'Password updated.')}}
-   if(changed){renderAccount();renderMemory();if(u)cloudSync()}},0)});
+   if(changed){const d=$('#authDlg');if(u&&d&&d.open)d.close();renderAccount();renderMemory();if(u)cloudSync()}},0)});
  renderAccount();renderMemory();if(USER)cloudSync()}
 
 (async()=>{

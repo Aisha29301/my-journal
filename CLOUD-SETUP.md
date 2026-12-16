@@ -31,3 +31,18 @@ account to read another's pages or photos.
 Upload `index.html` to GitHub (Add file → Upload files → Commit changes). Open the site, go to **Import & backup →
 Account & sync**, click **Create account**, confirm the email, then **Sign in**. Existing pages on that device upload
 automatically; other devices get them after signing in.
+
+## 6. Optional: "Continue with Google"
+The Google button appears in the sign-in window automatically once Google is switched on in Supabase. Until then only email and password show.
+
+1. Go to https://console.cloud.google.com and create a project (or pick one).
+2. **APIs & Services → OAuth consent screen**: choose **External**, fill in the app name (`My Journal`) and your email, then save. (Under Audience, click **Publish app** so anyone can sign in, not only test users.)
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**
+   - **Authorized JavaScript origins:** `https://Aisha29301.github.io`
+   - **Authorized redirect URIs:** `https://qhidiprpchboccwoxkxf.supabase.co/auth/v1/callback`
+   - Click **Create** and copy the **Client ID** and **Client secret**.
+4. In Supabase: **Authentication → Sign In / Providers → Google**. Switch it on, paste the Client ID and Client secret, and **Save**.
+5. Refresh the website. **Continue with Google** now shows in the sign-in window.
+
+Keep the Client secret only inside Supabase. Never put it in `index.html`.
